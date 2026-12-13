@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>Xantus Voice Meter</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#eef4ff;font:16px system-ui,sans-serif;padding:18px}.app{max-width:520px;margin:auto}.panel{background:#141f32;border:1px solid #293750;border-radius:18px;padding:17px;margin:14px 0}h1{font-size:25px;margin:4px 0}p,.muted{color:#aab8ce;font-size:13px}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.meter{height:20px;background:#26344b;border-radius:20px;overflow:hidden;margin:12px 0}.fill{height:100%;width:0;background:linear-gradient(90deg,#20c997,#b5d94a,#ffb347);transition:width .08s}label{display:block;font-weight:650;margin:16px 0 5px}input[type=range]{width:100%;accent-color:#55d6be}button,select{background:#263b58;color:white;border:1px solid #456080;border-radius:12px;padding:12px;font-weight:650}button.primary{background:#087f70;border:0}button:disabled{opacity:.5}.buttons{display:flex;gap:10px;flex-wrap:wrap}.buttons button{flex:1}.value{color:#69e0c6;font-variant-numeric:tabular-nums}.note{font-size:12px;line-height:1.5;color:#aab8ce}.status{font-size:13px;color:#69e0c6}.danger{color:#ffbd86}
+</style></head>
+<body><main class="app"><div class="row"><div><h1>XANTUS VOICE METER</h1><div class="muted">Browser microphone test & voice effects</div></div><span>🎙️</span></div>
+<div class="panel"><div class="row"><b>LIVE INPUT LEVEL</b><span id="level" class="value">0%</span></div><div class="meter"><div id="bar" class="fill"></div></div><div id="status" class="status">Microphone not started</div><div class="buttons" style="margin-top:14px"><button id="start" class="primary">Start microphone</button><button id="stop" disabled>Stop</button></div></div>
+<div class="panel"><div class="row"><b>VOICE PRESET</b><select id="preset"><option value="custom">Custom</option><option value="pack">Energetic / Packgod-inspired</option><option value="clear">Clear voice</option></select></div>
+<label for="gain">Input boost <span id="gainv" class="value">1.5×</span></label><input id="gain" type="range" min="0.5" max="4" step="0.1" value="1.5">
+<label for="bass">Bass <span id="bassv" class="value">0 dB</span></label><input id="bass" type="range" min="-12" max="12" step="1" value="0">
+<label for="treble">Treble <span id="treblev" class="value">2 dB</span></label><input id="treble" type="range" min="-12" max="12" step="1" value="2">
+<label for="comp">Compression <span id="compv" class="value">3</span></label><input id="comp" type="range" min="1" max="20" step="1" value="3">
+<p class="note">Effects are applied to this browser's microphone monitor only. Keep headphone volume low to avoid feedback.</p></div>
+<div class="panel"><b>How to use</b><ol class="note"><li>Tap Start microphone and allow microphone access.</li><li>Speak normally and watch the level meter.</li><li>Use headphones if you want to hear the processed monitor.</li><li>Tap Stop when finished.</li></ol><p class="note danger">This page cannot replace your Discord microphone or send its processed audio into Discord. It is a microphone test/effects demo.</p></div>
+</main>
+<script>
+let stream=null,ctx=null,source=null,analyser=null,gainNode=null,bassNode=null,trebleNode=null,compNode=null,raf=null;
+const $=id=>document.getElementById(id);
+function update(){if(!ctx)return;gainNode.gain.value=+$('gain').value;bassNode.gain.value=+$('bass').value;trebleNode.gain.value=+$('treble').value;compNode.threshold.value=-24;compNode.knee.value=20;compNode.ratio.value=+$('comp').value;compNode.attack.value=.004;compNode.release.value=.18;$('gainv').textContent=(+$('gain').value).toFixed(1)+'×';$('bassv').textContent=$('bass').value+' dB';$('treblev').textContent=$('treble').value+' dB';$('compv').textContent=$('comp').value}
+['gain','bass','treble','comp'].forEach(id=>$(id).addEventListener('input',update));
+$('preset').addEventListener('change',()=>{let p=$('preset').value;if(p==='pack'){$('gain').value=2.1;$('bass').value=1;$('treble').value=4;$('comp').value=8}else if(p==='clear'){$('gain').value=1.4;$('bass').value=-2;$('treble').value=3;$('comp').value=4}update()});
+function meter(){if(!analyser)return;let a=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(a);let sum=0;for(let v of a){let x=(v-128)/128;sum+=x*x}let rms=Math.sqrt(sum/a.length);let pct=Math.min(100,Math.round(rms*260));$('bar').style.width=pct+'%';$('level').textContent=pct+'%';raf=requestAnimationFrame(meter)}
+$('start').onclick=async()=>{try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false}});ctx=new(window.AudioContext||window.webkitAudioContext)();await ctx.resume();source=ctx.createMediaStreamSource(stream);gainNode=ctx.createGain();bassNode=ctx.createBiquadFilter();bassNode.type='lowshelf';bassNode.frequency.value=180;trebleNode=ctx.createBiquadFilter();trebleNode.type='highshelf';trebleNode.frequency.value=3500;compNode=ctx.createDynamicsCompressor();analyser=ctx.createAnalyser();analyser.fftSize=1024;source.connect(gainNode).connect(bassNode).connect(trebleNode).connect(compNode).connect(analyser);update();$('status').textContent='Microphone active — monitoring level';$('start').disabled=true;$('stop').disabled=false;meter()}catch(e){$('status').textContent='Could not start microphone: '+e.message;$('status').className='status danger'}};
+$('stop').onclick=()=>{if(raf)cancelAnimationFrame(raf);if(stream)stream.getTracks().forEach(t=>t.stop());if(ctx)ctx.close();stream=ctx=source=analyser=gainNode=bassNode=trebleNode=compNode=null;$('bar').style.width='0%';$('level').textContent='0%';$('status').textContent='Microphone stopped';$('start').disabled=false;$('stop').disabled=true};
+update();
+</script></body></html>
